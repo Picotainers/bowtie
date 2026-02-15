@@ -1,4 +1,4 @@
-name: Build and Publish Distroless bowtie
+name: Build and Publish bowtie
 
 on:
   push:

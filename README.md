@@ -1,5 +1,5 @@
 # bowtie
-Small, distroless-when-possible container for `bowtie`.
+Small compatibility-focused container for `bowtie`.
 
 ## how to use
 ```bash
