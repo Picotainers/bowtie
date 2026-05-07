@@ -1,34 +1,32 @@
-# syntax=docker/dockerfile:1
-# Compatibility-first template for bowtie.
-# Installs package from Bioconda and copies the full conda runtime to avoid missing libs/interpreters.
+FROM debian:bookworm AS builder
 
-FROM mambaorg/micromamba:2.0.5-debian12-slim AS builder
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    ca-certificates \
+    git \
+    build-essential \
+    zlib1g-dev \
+    perl && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN micromamba install -y -n base -c conda-forge -c bioconda \
-    bowtie \
-    && micromamba clean --all --yes
+WORKDIR /tmp
+RUN git clone --depth 1 https://github.com/BenLangmead/bowtie.git
+WORKDIR /tmp/bowtie
+RUN make -j"$(nproc)"
 
-# Resolve a runnable command for this package.
-# Prefer exact match, then underscore variant, then prefix match.
-RUN set -eux; \
-    BIN=""; \
-    if [ -x "/opt/conda/bin/bowtie" ]; then BIN="/opt/conda/bin/bowtie"; fi; \
-    if [ -z "$BIN" ]; then CAND="/opt/conda/bin/$(echo bowtie | tr '-' '_')"; [ -x "$CAND" ] && BIN="$CAND" || true; fi; \
-    if [ -z "$BIN" ]; then BIN="$(find /opt/conda/bin -maxdepth 1 -type f -perm -111 -name 'bowtie*' | head -n1 || true)"; fi; \
-    test -n "$BIN"; \
-    printf '%s\n' "$BIN" > /tmp/tool-entry-path
+FROM debian:bookworm-slim
 
-FROM mambaorg/micromamba:2.0.5-debian12-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libstdc++6 \
+    zlib1g \
+    perl && \
+    rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /opt/conda /opt/conda
-COPY --from=builder /tmp/tool-entry-path /tmp/tool-entry-path
+COPY --from=builder /tmp/bowtie/bowtie /usr/local/bin/
+COPY --from=builder /tmp/bowtie/bowtie-* /usr/local/bin/
 
-USER root
-ENV PATH="/opt/conda/bin:${PATH}"
-ENV LD_LIBRARY_PATH="/opt/conda/lib:/opt/conda/lib64"
-RUN set -eux; \
-    BIN="$(cat /tmp/tool-entry-path)"; \
-    printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$BIN" > /usr/local/bin/bowtie
-RUN chmod +x /usr/local/bin/bowtie && rm -f /tmp/tool-entry-path
 WORKDIR /data
 ENTRYPOINT ["/usr/local/bin/bowtie"]
+CMD ["--help"]
